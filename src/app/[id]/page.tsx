@@ -4,8 +4,7 @@ import { MonacoEditor } from "~/components/monaco-editor";
 import { getPasteById } from "~/actions/paste";
 import { Header } from "~/components/header";
 import { SITE_URL } from "~/constants/site";
-import { LANGUAGES_SET, type LanguageName } from "~/utils/languages";
-import { createEmptyTab, normalizeTabs } from "~/utils/paste-tabs";
+import { parseStoredPaste } from "~/lib/paste-validation";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -17,27 +16,13 @@ export default async function PastePage({ params }: Props) {
 
   if (!paste) redirect("/");
 
-  const tabs = normalizeTabs(paste.tabs);
-  const safePasteLanguage: LanguageName = LANGUAGES_SET.has(
-    paste.language as LanguageName,
-  )
-    ? (paste.language as LanguageName)
-    : "text";
-  const initialTabs =
-    tabs.length > 0
-      ? tabs
-      : [
-          {
-            ...createEmptyTab(1, safePasteLanguage),
-            content: paste.content,
-          },
-        ];
+  const { tabs, theme } = parseStoredPaste(paste);
 
   return (
     <EditorProvider
-      initialTabs={initialTabs}
-      initialActiveTabId={initialTabs[0]?.id ?? ""}
-      initialTheme={paste.theme}
+      initialTabs={tabs}
+      initialActiveTabId={tabs[0]?.id ?? ""}
+      initialTheme={theme}
     >
       <main className="flex h-[100dvh] flex-col overflow-hidden">
         <Header />
@@ -58,6 +43,10 @@ export async function generateMetadata({ params }: Props) {
     return {
       title: "spongebin",
       description: "a pastebin made with sponge",
+      robots: {
+        index: false,
+        follow: false,
+      },
       openGraph: {
         type: "website",
         locale: "en_US",
@@ -75,19 +64,19 @@ export async function generateMetadata({ params }: Props) {
       },
     };
 
-  const tabs = normalizeTabs(paste.tabs);
-  const totalTabs = tabs.length || 1;
-  const totalLines = tabs.length
-    ? tabs.reduce((sum, tab) => sum + tab.content.split("\n").length, 0)
-    : paste.content.split("\n").length;
+  const { id: pasteId, totalTabs, totalLines } = parseStoredPaste(paste);
 
-  const title = `spongebin • ${paste.id}`;
+  const title = `spongebin • ${pasteId}`;
   const description = `a paste containing ${totalTabs} file${totalTabs === 1 ? "" : "s"} and ${totalLines} lines`;
-  const canonical = `${SITE_URL}/${paste.id}`;
+  const canonical = `${SITE_URL}/${pasteId}`;
 
   return {
     title,
     description,
+    robots: {
+      index: false,
+      follow: false,
+    },
     alternates: { canonical },
     openGraph: {
       type: "website",

@@ -28,6 +28,36 @@ export const EDITOR_LANGUAGE_ID_MAP: Record<string, LanguageName> = {
 
 export const normalizeBaseUrl = (url: string) => url.replace(/\/+$/, "");
 
+const parseUrl = (url: string): URL | null => {
+  try {
+    return new URL(url);
+  } catch {
+    return null;
+  }
+};
+
+const isHttpUrl = (url: URL | null): url is URL =>
+  url !== null && (url.protocol === "http:" || url.protocol === "https:");
+
+export const validateHttpBaseUrl = (url: string) => {
+  const normalized = normalizeBaseUrl(url.trim());
+  const parsed = parseUrl(normalized);
+  if (!parsed) throw new Error("Invalid base URL");
+  if (!isHttpUrl(parsed)) throw new Error("Base URL must use http or https");
+  return normalized;
+};
+
+export const validateRedirectUrl = (redirectUrl: string, baseUrl: string) => {
+  const parsed = parseUrl(redirectUrl);
+  const expected = parseUrl(validateHttpBaseUrl(baseUrl));
+
+  if (!isHttpUrl(parsed) || !expected || parsed.origin !== expected.origin) {
+    throw new Error("Invalid redirect URL returned by server");
+  }
+
+  return parsed.toString();
+};
+
 const basename = (filePath: string) => {
   const normalized = filePath.replace(/\\/g, "/");
   const parts = normalized.split("/");
@@ -55,7 +85,8 @@ export const resolvePasteLanguage = ({
   if (editorLanguageId) {
     const mapped = EDITOR_LANGUAGE_ID_MAP[editorLanguageId];
     if (mapped) return mapped;
-    if (LANGUAGES_SET.has(editorLanguageId)) return editorLanguageId as LanguageName;
+    if (LANGUAGES_SET.has(editorLanguageId))
+      return editorLanguageId as LanguageName;
   }
 
   if (filename) {
@@ -77,7 +108,7 @@ export const createPaste = async ({
   theme?: string;
   baseUrl?: string;
 }): Promise<CreatePasteSuccess> => {
-  const url = `${normalizeBaseUrl(baseUrl)}/api/paste`;
+  const url = `${validateHttpBaseUrl(baseUrl)}/api/paste`;
   const res = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json" },

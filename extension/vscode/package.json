@@ -29,6 +29,7 @@
       "properties": {
         "spongebin.baseUrl": {
           "type": "string",
+          "scope": "application",
           "default": "https://spongebin.dev",
           "description": "Base URL of your spongebin instance."
         },

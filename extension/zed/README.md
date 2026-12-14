@@ -36,10 +36,10 @@ this worktree also has `.zed/tasks.json` pointing at `$ZED_WORKTREE_ROOT/extensi
 
 ## env
 
-| variable                     | default                    | description                      |
-| ---------------------------- | -------------------------- | -------------------------------- |
-| `SPONGEBIN_BASE_URL`         | `https://spongebin.dev`    | spongebin instance               |
-| `SPONGEBIN_THEME`            | `catppuccin-mocha`         | paste theme                      |
-| `SPONGEBIN_DEFAULT_LANGUAGE` | `text`                     | fallback language                |
-| `SPONGEBIN_HOME`             | `~/.local/share/spongebin` | install dir used by the cli      |
-| `SPONGEBIN_REF`              | `main`                     | git ref for remote installs      |
+| variable                     | default                    | description                                                         |
+| ---------------------------- | -------------------------- | ------------------------------------------------------------------- |
+| `SPONGEBIN_BASE_URL`         | `https://spongebin.dev`    | spongebin instance                                                  |
+| `SPONGEBIN_THEME`            | `catppuccin-mocha`         | paste theme                                                         |
+| `SPONGEBIN_DEFAULT_LANGUAGE` | `text`                     | fallback language                                                   |
+| `SPONGEBIN_HOME`             | `~/.local/share/spongebin` | install dir used by the cli (must end in `spongebin` for uninstall) |
+| `SPONGEBIN_REF`              | `main`                     | git ref for remote installs                                         |
