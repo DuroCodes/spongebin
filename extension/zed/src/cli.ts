@@ -10,6 +10,10 @@ const UPLOAD_ARG = "$ZED_WORKTREE_ROOT/extension/zed/src/upload.ts";
 const UPLOAD_SRC = "extension/zed/src/upload.ts";
 const SHARED_IMPORT = 'from "@spongebin/shared"';
 const LOCAL_SHARED_IMPORT = 'from "./shared/src/index.ts"';
+const DEFAULT_REPO = "DuroCodes/spongebin";
+const DEFAULT_REF = "main";
+const REPO_PATTERN = /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
+const REF_PATTERN = /^[a-zA-Z0-9._/-]+$/;
 
 const FILES = [
   "shared/src/index.ts",
@@ -51,9 +55,51 @@ const repoRoot = () => {
   return null;
 };
 
-const rawBase = () => {
-  const repo = process.env.SPONGEBIN_REPO?.trim() || "DuroCodes/spongebin";
-  const ref = process.env.SPONGEBIN_REF?.trim() || "main";
+export const validateRepo = (repo: string) => {
+  if (
+    !REPO_PATTERN.test(repo) ||
+    repo.split("/").some((segment) => segment === "." || segment === "..")
+  ) {
+    throw new Error(`Invalid SPONGEBIN_REPO: ${repo}`);
+  }
+  return repo;
+};
+
+export const validateRef = (ref: string) => {
+  if (
+    !REF_PATTERN.test(ref) ||
+    ref.startsWith("/") ||
+    ref.endsWith("/") ||
+    ref.includes("..") ||
+    ref.includes("//")
+  ) {
+    throw new Error(`Invalid SPONGEBIN_REF: ${ref}`);
+  }
+  return ref;
+};
+
+export const assertSafeUninstallDir = (
+  dest: string,
+  homeDir = os.homedir(),
+) => {
+  const resolved = path.resolve(dest);
+  const resolvedHome = path.resolve(homeDir);
+  const root = path.parse(resolved).root;
+
+  if (
+    resolved === resolvedHome ||
+    resolved === root ||
+    path.basename(resolved) !== "spongebin"
+  ) {
+    throw new Error(`Refusing to remove unsafe install dir: ${dest}`);
+  }
+
+  return resolved;
+};
+
+export const rawBase = () => {
+  const repo = validateRepo(process.env.SPONGEBIN_REPO?.trim() || DEFAULT_REPO);
+  const ref = validateRef(process.env.SPONGEBIN_REF?.trim() || DEFAULT_REF);
   return `https://raw.githubusercontent.com/${repo}/${ref}`;
 };
 
@@ -108,8 +154,8 @@ const install = async () => {
   console.log(`  tasks:  ${tasksPath}`);
 };
 
-const uninstall = () => {
-  const dest = installDir();
+export const uninstall = () => {
+  const dest = assertSafeUninstallDir(installDir());
   const tasksPath = zedTasksPath();
   const hadInstall = fs.existsSync(dest);
 
@@ -146,11 +192,13 @@ const commands: Record<string, () => void | Promise<void>> = {
   uninstall,
 };
 
-const command = process.argv[2];
-const run = command ? commands[command] : undefined;
-if (!run) {
-  console.error("usage: bun run cli.ts <install|uninstall>");
-  process.exit(2);
-}
+if (import.meta.main) {
+  const command = process.argv[2];
+  const run = command ? commands[command] : undefined;
+  if (!run) {
+    console.error("usage: bun run cli.ts <install|uninstall>");
+    process.exit(2);
+  }
 
-await run();
+  await run();
+}

@@ -63,6 +63,7 @@ export function Header() {
                 "col-span-1 p-2 sm:w-auto",
               )}
               href="https://github.com/durocodes/spongebin"
+              rel="noreferrer"
             >
               <Icons.GitHub className="mx-auto h-4 w-4" />
             </Link>

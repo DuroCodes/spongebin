@@ -6,6 +6,7 @@ import { shikiToMonaco } from "@shikijs/monaco";
 import { createHighlighter } from "shiki";
 import { LANGUAGES, MONACO_LANGUAGES } from "~/utils/languages";
 import { useEditor } from "./editor-provider";
+import { DEFAULT_THEME } from "@spongebin/shared";
 import { THEME_MAP } from "~/utils/themes";
 
 export function MonacoEditor() {
@@ -17,6 +18,7 @@ export function MonacoEditor() {
     wordWrap,
     updateActiveTabContent,
   } = useEditor();
+  const safeTheme = Object.hasOwn(THEME_MAP, theme) ? theme : DEFAULT_THEME;
   const [isLoading, setIsLoading] = useState(true);
   const activeTabIdRef = useRef(activeTabId);
   activeTabIdRef.current = activeTabId;
@@ -24,19 +26,19 @@ export function MonacoEditor() {
   closeTabRef.current = closeTab;
 
   useEffect(() => {
-    const colors = THEME_MAP[theme]?.ui;
+    const colors = THEME_MAP[safeTheme]?.ui;
     if (!colors) return;
 
     for (const [key, value] of Object.entries(colors)) {
       document.documentElement.style.setProperty(`--${key}`, value);
     }
-  }, [theme]);
+  }, [safeTheme]);
 
   const handleEditorDidMount = async (monaco: Monaco) => {
     try {
-      const currentTheme = THEME_MAP[theme].theme ?? theme;
+      const currentTheme = THEME_MAP[safeTheme]?.theme ?? safeTheme;
       const restThemes = Object.entries(THEME_MAP)
-        .filter(([key]) => key !== theme)
+        .filter(([key]) => key !== safeTheme)
         .map(([key, value]) => value.theme ?? key);
 
       LANGUAGES.forEach((l) => monaco.languages.register({ id: l }));
@@ -54,7 +56,7 @@ export function MonacoEditor() {
 
       monaco.languages.json.jsonDefaults.setDiagnosticsOptions({
         validate: true,
-        enableSchemaRequest: true,
+        enableSchemaRequest: false,
       });
 
       setIsLoading(false);
@@ -79,7 +81,7 @@ export function MonacoEditor() {
         path={`${activeTab.id}/${activeTab.filename}`}
         saveViewState
         className="h-full"
-        theme={theme}
+        theme={safeTheme}
         language={activeTab.language}
         value={activeTab.content}
         onChange={(val) => updateActiveTabContent(val || "")}

@@ -5,13 +5,14 @@ import {
   DEFAULT_LANGUAGE,
   DEFAULT_THEME,
   createPaste,
-  normalizeBaseUrl,
   resolvePasteLanguage,
+  validateHttpBaseUrl,
+  validateRedirectUrl,
 } from "@spongebin/shared";
 
 const getConfig = () => {
   const cfg = vscode.workspace.getConfiguration("spongebin");
-  const baseUrl = normalizeBaseUrl(
+  const baseUrl = validateHttpBaseUrl(
     String(cfg.get("baseUrl", DEFAULT_BASE_URL)),
   );
   const defaultLanguage = String(cfg.get("defaultLanguage", DEFAULT_LANGUAGE));
@@ -38,8 +39,10 @@ const uploadText = async (document: vscode.TextDocument, text: string) => {
   const language = languageForDocument(document, defaultLanguage);
   const resp = await createPaste({ content: text, language, theme, baseUrl });
 
-  await vscode.env.clipboard.writeText(resp.url);
-  await vscode.env.openExternal(vscode.Uri.parse(resp.url));
+  const safeUrl = validateRedirectUrl(resp.url, baseUrl);
+
+  await vscode.env.clipboard.writeText(safeUrl);
+  await vscode.env.openExternal(vscode.Uri.parse(safeUrl));
   vscode.window.showInformationMessage("spongebin URL copied to clipboard.");
 };
 

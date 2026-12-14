@@ -4,6 +4,7 @@ import {
   inferLanguage,
   type LanguageName,
 } from "@spongebin/shared";
+import { z } from "zod";
 
 export {
   LANGUAGE_EXTENSIONS,
@@ -20,6 +21,13 @@ export interface PasteTab {
 
 const createTabId = () => crypto.randomUUID();
 
+const storedTabSchema = z.object({
+  id: z.string().catch(""),
+  filename: z.string().catch(""),
+  language: z.string().catch(""),
+  content: z.string().catch(""),
+});
+
 export const createEmptyTab = (
   index: number,
   language: LanguageName = "typescript",
@@ -30,28 +38,26 @@ export const createEmptyTab = (
   content: "",
 });
 
-export const normalizeTabs = (tabs: unknown) =>
+export const normalizeTabs = (tabs: unknown): PasteTab[] =>
   !Array.isArray(tabs)
     ? []
     : tabs.flatMap((tab, index) => {
-        if (!tab || typeof tab !== "object") return [];
+        const parsed = storedTabSchema.safeParse(tab);
+        if (!parsed.success) return [];
 
-        const candidate = tab as Partial<PasteTab> & { language?: string };
         const fallbackTab = createEmptyTab(index + 1);
-
-        const filename = candidate.filename?.trim() ?? fallbackTab.filename;
-        const rawLanguage = candidate.language ?? "";
+        const filename = parsed.data.filename.trim() || fallbackTab.filename;
         const language: LanguageName =
-          rawLanguage !== "" && LANGUAGES_SET.has(rawLanguage)
-            ? (rawLanguage as LanguageName)
+          parsed.data.language !== "" && LANGUAGES_SET.has(parsed.data.language)
+            ? (parsed.data.language as LanguageName)
             : (inferLanguage(filename) ?? "text");
 
         return [
           {
-            id: candidate.id ?? createTabId(),
+            id: parsed.data.id.trim() ? parsed.data.id : createTabId(),
             filename,
             language,
-            content: candidate.content ?? "",
+            content: parsed.data.content,
           },
         ];
       });

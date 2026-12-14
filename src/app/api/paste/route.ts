@@ -1,22 +1,47 @@
 import { NextRequest, NextResponse } from "next/server";
-import { LANGUAGES_SET, type LanguageName } from "~/utils/languages";
-import { addPaste, getPasteById } from "~/actions/paste";
-import { THEME_MAP } from "~/utils/themes";
-import { normalizeTabs } from "~/utils/paste-tabs";
+import { getPasteById } from "~/actions/paste";
+import { SITE_URL } from "~/constants/site";
+import { createPasteRecord } from "~/lib/paste-service";
+import {
+  MAX_API_REQUEST_BYTES,
+  PasteValidationError,
+  parseApiPastePayload,
+  pasteIdSchema,
+} from "~/lib/paste-validation";
+import {
+  RateLimitError,
+  enforcePasteRateLimit,
+  getClientIpFromHeaders,
+} from "~/lib/rate-limit";
 
-const isLanguageName = (value: unknown): value is LanguageName =>
-  typeof value === "string" && LANGUAGES_SET.has(value as LanguageName);
+const textEncoder = new TextEncoder();
+
+const parseJsonBody = (rawBody: string): unknown => {
+  try {
+    return JSON.parse(rawBody);
+  } catch {
+    throw new PasteValidationError("Invalid JSON body");
+  }
+};
 
 export async function GET(request: NextRequest) {
   try {
-    const id = request.nextUrl.searchParams.get("id");
+    const parsedId = pasteIdSchema.safeParse(
+      request.nextUrl.searchParams.get("id"),
+    );
 
-    if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
+    if (!parsedId.success) {
+      return NextResponse.json(
+        { error: "Missing or invalid id" },
+        { status: 400 },
+      );
+    }
 
-    const paste = await getPasteById(id);
+    const paste = await getPasteById(parsedId.data);
 
-    if (!paste)
+    if (!paste) {
       return NextResponse.json({ error: "Paste not found" }, { status: 404 });
+    }
 
     return NextResponse.json({ success: true, paste }, { status: 200 });
   } catch (error) {
@@ -30,66 +55,60 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const tabs = normalizeTabs(body.tabs);
+    const ip = getClientIpFromHeaders(request.headers);
+    await enforcePasteRateLimit(ip);
 
-    if (!tabs.length && !body.content)
+    const contentLengthHeader = request.headers.get("content-length");
+    const contentLength = contentLengthHeader
+      ? Number(contentLengthHeader)
+      : Number.NaN;
+    if (
+      Number.isFinite(contentLength) &&
+      contentLength > MAX_API_REQUEST_BYTES
+    ) {
       return NextResponse.json(
-        { error: "At least one file is required" },
-        { status: 400 },
+        { error: "Request body too large" },
+        { status: 413 },
       );
-
-    const theme = body.theme || "catppuccin-mocha";
-    const normalizedTabs =
-      tabs.length > 0
-        ? tabs
-        : [
-            {
-              id: crypto.randomUUID(),
-              filename: "paste.txt",
-              language:
-                typeof body.language === "string" &&
-                isLanguageName(body.language)
-                  ? body.language
-                  : "text",
-              content: body.content,
-            },
-          ];
-
-    for (const tab of normalizedTabs) {
-      if (!isLanguageName(tab.language))
-        return NextResponse.json(
-          { error: `Invalid language: ${tab.language}` },
-          { status: 400 },
-        );
     }
 
-    if (!(theme in THEME_MAP))
+    const rawBody = await request.text();
+    if (textEncoder.encode(rawBody).byteLength > MAX_API_REQUEST_BYTES) {
       return NextResponse.json(
-        { error: `Invalid theme: ${theme}` },
-        { status: 400 },
+        { error: "Request body too large" },
+        { status: 413 },
       );
+    }
 
-    const paste = await addPaste({
-      tabs: normalizedTabs,
-      theme,
+    const validatedInput = parseApiPastePayload(parseJsonBody(rawBody));
+    const created = await createPasteRecord(validatedInput, {
+      ip,
+      skipRateLimit: true,
     });
-
-    if (!paste.id)
-      return NextResponse.json(
-        { error: "Failed to create paste" },
-        { status: 500 },
-      );
 
     return NextResponse.json(
       {
         success: true,
-        id: paste.id,
-        url: `${request.nextUrl.origin}/${paste.id}`,
+        id: created.id,
+        url: `${SITE_URL}/${created.id}`,
       },
       { status: 201 },
     );
   } catch (error) {
+    if (error instanceof RateLimitError) {
+      return NextResponse.json(
+        { error: error.message },
+        {
+          status: 429,
+          headers: { "Retry-After": String(error.retryAfterSeconds) },
+        },
+      );
+    }
+
+    if (error instanceof PasteValidationError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+
     console.error("API Error:", error);
     return NextResponse.json(
       { error: "Internal server error" },
